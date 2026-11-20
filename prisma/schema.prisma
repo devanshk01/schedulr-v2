@@ -1,0 +1,287 @@
+// Prisma schema for University Timetable Generator
+// Using SQLite for maximum portability
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Authentication & Users ──────────────────────────────────
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  username      String   @unique
+  passwordHash  String   @map("password_hash")
+  name          String?
+  role          String   @default("student") // admin, faculty, student
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Link to faculty record if role is faculty
+  facultyCode   String?  @unique @map("faculty_code")
+  faculty       Faculty? @relation(fields: [facultyCode], references: [facultyCode])
+
+  @@map("users")
+}
+
+// ─── Academic Master Data ──────────────────────────────────
+
+model Department {
+  id             String   @id @default(uuid())
+  departmentName String   @unique @map("department_name")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("departments")
+}
+
+model Category {
+  id           String   @id @default(uuid())
+  categoryName String   @unique @map("category_name")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  batchCourses BatchCourse[]
+
+  @@map("categories")
+}
+
+model Batch {
+  id        String   @id @default(uuid())
+  program   String   // e.g., BTech, MTech
+  branch    String   // e.g., ICT, CS, MnC, EVD
+  semester  Int      // e.g., 1, 2, 3...
+  section   String?  // e.g., A, B
+  strength  Int      @default(0) // number of students in batch
+  createdAt DateTime @default(now()) @map("created_at")
+
+  batchCourses    BatchCourse[]
+  timetableEntries TimetableEntry[]
+
+  @@unique([program, branch, semester, section])
+  @@map("batches")
+}
+
+model Course {
+  id         String   @id @default(uuid())
+  courseCode  String   @unique @map("course_code")  // e.g., IT205
+  courseName  String   @map("course_name")           // e.g., Data Structures
+  lectures   Int      @default(0) // L in L-T-P-C
+  tutorials  Int      @default(0) // T in L-T-P-C
+  labs       Int      @default(0) // P in L-T-P-C
+  credits    Int      @default(0) // C in L-T-P-C
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  batchCourses           BatchCourse[]
+  facultyCourses         FacultyCourse[]
+  timetableEntries       TimetableEntry[]
+  courseSlotAssignments   CourseSlotAssignment[]
+
+  @@map("courses")
+}
+
+model Faculty {
+  id           String   @id @default(uuid())
+  facultyCode  String   @unique @map("faculty_code") // e.g., SM1, AR2
+  facultyName  String   @map("faculty_name")
+  facultyEmail String?  @map("faculty_email")
+  maxLoad      Int      @default(20) @map("max_load") // maximum weekly teaching load
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user             User?
+  facultyCourses   FacultyCourse[]
+  timetableEntries TimetableEntry[]
+  unavailability   FacultyUnavailability[]
+
+  @@map("faculty")
+}
+
+model Classroom {
+  id            String   @id @default(uuid())
+  classroomName String   @unique @map("classroom_name") // e.g., LT-1, CEP202
+  capacity      Int      // room capacity
+  roomType      String   @default("classroom") @map("room_type") // classroom, lab
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  timetableEntries TimetableEntry[]
+  unavailability   RoomUnavailability[]
+
+  @@map("classrooms")
+}
+
+model Slot {
+  id        String   @id @default(uuid())
+  slotName  String   @map("slot_name")     // e.g., Slot-1, Slot-2
+  dayOfWeek String   @map("day_of_week")   // Monday, Tuesday, etc.
+  startTime String   @map("start_time")    // HH:MM format
+  endTime   String   @map("end_time")      // HH:MM format
+  isBreak   Boolean  @default(false) @map("is_break")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  timetableEntries TimetableEntry[]
+
+  @@unique([dayOfWeek, startTime, endTime])
+  @@map("slots")
+}
+
+// ─── Course Slot System ────────────────────────────────────
+
+model CourseSlotConfig {
+  id          String   @id @default(uuid())
+  totalSlots  Int      @default(8) @map("total_slots")
+  name        String   @default("Default Config")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  assignments CourseSlotAssignment[]
+
+  @@map("course_slot_configs")
+}
+
+model CourseSlotAssignment {
+  id           String   @id @default(uuid())
+  configId     String   @map("config_id")
+  courseId     String   @map("course_id")
+  slotNumber  Int      @map("slot_number") // 1, 2, 3, ... 8
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  config  CourseSlotConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  course  Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([configId, courseId]) // A course belongs to exactly one slot per config
+  @@map("course_slot_assignments")
+}
+
+// ─── Junction / Assignment Tables ──────────────────────────
+
+model BatchCourse {
+  id               String   @id @default(uuid())
+  courseId          String   @map("course_id")
+  batchId          String   @map("batch_id")
+  categoryId       String?  @map("category_id")
+  studentsEnrolled Int      @default(0) @map("students_enrolled")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  course   Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  batch    Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@unique([courseId, batchId])
+  @@map("batch_courses")
+}
+
+model FacultyCourse {
+  id         String   @id @default(uuid())
+  courseId   String   @map("course_id")
+  facultyId  String   @map("faculty_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, facultyId])
+  @@map("faculty_courses")
+}
+
+// ─── Availability / Unavailability ─────────────────────────
+
+model FacultyUnavailability {
+  id         String @id @default(uuid())
+  facultyId  String @map("faculty_id")
+  dayOfWeek  String @map("day_of_week")
+  startTime  String @map("start_time")
+  endTime    String @map("end_time")
+
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@map("faculty_unavailability")
+}
+
+model RoomUnavailability {
+  id            String @id @default(uuid())
+  classroomId   String @map("classroom_id")
+  dayOfWeek     String @map("day_of_week")
+  startTime     String @map("start_time")
+  endTime       String @map("end_time")
+
+  classroom Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+
+  @@map("room_unavailability")
+}
+
+// ─── Timetable ─────────────────────────────────────────────
+
+model Timetable {
+  id          String   @id @default(uuid())
+  name        String   // e.g., "Winter '26 Timetable"
+  academicTerm String  @map("academic_term") // e.g., "Winter '26"
+  status      String   @default("draft") // draft, published, archived
+  qualityScore Float?  @map("quality_score")
+  totalSessions Int    @default(0) @map("total_sessions")
+  scheduledSessions Int @default(0) @map("scheduled_sessions")
+  unscheduledSessions Int @default(0) @map("unscheduled_sessions")
+  generatedAt DateTime? @map("generated_at")
+  publishedAt DateTime? @map("published_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  entries     TimetableEntry[]
+  conflicts   ConflictReport[]
+
+  @@map("timetables")
+}
+
+model TimetableEntry {
+  id           String   @id @default(uuid())
+  timetableId  String   @map("timetable_id")
+  courseId      String   @map("course_id")
+  facultyId    String   @map("faculty_id")
+  classroomId  String   @map("classroom_id")
+  slotId       String   @map("slot_id")
+  batchId      String   @map("batch_id")
+  isFixed      Boolean  @default(false) @map("is_fixed") // preassigned/fixed sessions
+  sessionType  String   @default("lecture") @map("session_type") // lecture, tutorial, lab
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  timetable Timetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  course    Course    @relation(fields: [courseId], references: [id])
+  faculty   Faculty   @relation(fields: [facultyId], references: [id])
+  classroom Classroom @relation(fields: [classroomId], references: [id])
+  slot      Slot      @relation(fields: [slotId], references: [id])
+  batch     Batch     @relation(fields: [batchId], references: [id])
+
+  @@unique([timetableId, slotId, classroomId, batchId])
+  @@map("timetable_entries")
+}
+
+model ConflictReport {
+  id          String   @id @default(uuid())
+  timetableId String   @map("timetable_id")
+  courseCode   String   @map("course_code")
+  courseName   String   @map("course_name")
+  batchInfo    String   @map("batch_info")
+  facultyCode  String?  @map("faculty_code")
+  reason       String
+  severity     String   @default("error") // error, warning
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  timetable Timetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+
+  @@map("conflict_reports")
+}
+
+// ─── Soft Constraint Weights ───────────────────────────────
+
+model SoftConstraintWeight {
+  id         String @id @default(uuid())
+  constraintKey String @unique @map("constraint_key")
+  constraintName String @map("constraint_name")
+  weight     Float  @default(1.0)
+  isEnabled  Boolean @default(true) @map("is_enabled")
+
+  @@map("soft_constraint_weights")
+}
