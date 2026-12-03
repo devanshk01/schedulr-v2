@@ -740,7 +740,7 @@ function generateSlotBasedSchedule(request: ScheduleRequest): ScheduleResult {
   const stats: GenerationStats = {
     totalSessions: totalDedup,
     scheduledSessions: allAssignments.length,
-    unscheduledSessions: conflicts.filter(c => c.severity === 'error').length,
+    unscheduledSessions: conflicts.length,
     qualityScore,
     durationMs: Date.now() - startTime,
     hillClimbIterations: 0,
