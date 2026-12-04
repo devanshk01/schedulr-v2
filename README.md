@@ -1,6 +1,6 @@
 # Schedulr — Automated University Timetable Generator
 
-**Schedulr** is a web-based university timetable generation and management platform built with Next.js 16, TypeScript, Prisma, and SQLite. It automates weekly academic scheduling around both **Course Slot–based atomic scheduling** and **individual session scheduling**, enforcing hard constraints while optimizing schedule quality across configurable soft constraints.
+**Schedulr** is a web-based university timetable generation and management platform built with Next.js 16, TypeScript, Prisma, and PostgreSQL. It automates weekly academic scheduling around both **Course Slot–based atomic scheduling** and **individual session scheduling**, enforcing hard constraints while optimizing schedule quality across configurable soft constraints.
 
 ---
 
@@ -25,7 +25,7 @@
 | **Framework** | Next.js 16 (App Router, Turbopack), React 19 |
 | **Language** | TypeScript 5 |
 | **Styling** | Tailwind CSS 4 |
-| **Database & ORM** | SQLite + Prisma 5.22 |
+| **Database & ORM** | PostgreSQL (Neon / Vercel) + Prisma 5.22 |
 | **Authentication** | NextAuth v5 + bcryptjs |
 | **Import / Export** | PapaParse, ExcelJS |
 
@@ -47,7 +47,7 @@ npm install
 # Configure environment variables
 cp .env.example .env
 
-# Sync Prisma schema with SQLite and generate client
+# Sync Prisma schema with PostgreSQL and generate client
 npx prisma db push
 
 # Seed initial academic data (optional)
@@ -64,11 +64,12 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 See [`.env.example`](.env.example):
 
 ```env
-DATABASE_URL="file:./dev.db"
-AUTH_SECRET="your-secret-here-min-32-characters"
+DATABASE_URL="postgresql://user:password@host/dbname?sslmode=require"
+AUTH_SECRET="replace-with-random-secret-min-32-characters"
 NEXTAUTH_URL="http://localhost:3000"
-ADMIN_EMAILS="admin@university.edu"
-FACULTY_EMAIL_ALLOWLIST=""
+AUTH_TRUST_HOST="true"
+ADMIN_EMAILS="admin@example.com"
+FACULTY_EMAIL_ALLOWLIST="faculty1@example.com,faculty2@example.com"
 NODE_ENV="development"
 ```
 
